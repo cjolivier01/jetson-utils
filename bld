@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/toolchain_env.sh"
 
-CPU="$(uname -p)"
+CPU="$(uname -m)"
 if [ "$CPU" == "x86_64" ]; then
   CPU="k8"
 fi
