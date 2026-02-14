@@ -7,6 +7,9 @@ build --repo_env=CC=/usr/bin/gcc
 build --repo_env=CXX=/usr/bin/g++
 build --copt=-fPIC
 build --copt=-std=c++17
+# Ubuntu's GCC defaults to -fuse-ld=gold in this environment, but ld.gold may be absent.
+# Force GNU ld.bfd to keep local and CI builds consistent.
+build --linkopt=-fuse-ld=bfd
 
 #build -c opt
 build:opt -c opt
