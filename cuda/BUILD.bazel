@@ -724,6 +724,17 @@ cc_test(
     }),
 )
 
+cc_test(
+    name = "cuda_image_behaviour_test",
+    srcs = ["cuda_image_behaviour_test.cc"],
+    tags = ["manual", "gpu"],
+    copts = HIP_SYSTEM_COPTS,
+    deps = [":cuda_lib_headers", "//base:base", "//image:image_format"] + select({
+        ":use_hip": [":hip_cuda_lib", ":hip_runtime"],
+        "//conditions:default": [":cuda_cuda_lib"],
+    }),
+)
+
 # Header-only compatibility shims (CUDA/HIP + GL interop)
 cc_library(
     name = "cuda_compat_includes",

@@ -282,7 +282,7 @@ def _local_rocm_sdk_repo_impl(ctx):
             'cc_library(',
             '    name = "rocm_sdk_core",',
             '    srcs = [],',
-            '    hdrs = [],',
+            '    hdrs = glob(["include/hip/**"]),',
             '    includes = ["include"],',
             ')',
             'cc_import(',

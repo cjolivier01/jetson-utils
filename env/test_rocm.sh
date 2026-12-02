@@ -44,7 +44,8 @@ bazelisk build --repo_env=PYTHON_BIN_PATH="$PYTHON_BIN_PATH" --config=rocm \
 bazelisk test --repo_env=PYTHON_BIN_PATH="$PYTHON_BIN_PATH" --config=rocm \
 	//base:logging_test \
 	//cuda:hip_build_all_test \
-	//cuda:hip_runtime_smoke_test
+	//cuda:hip_runtime_smoke_test \
+	//cuda:cuda_image_behaviour_test
 
 if [ "$FULL_BUILD" -eq 1 ]; then
 	bazelisk build --repo_env=PYTHON_BIN_PATH="$PYTHON_BIN_PATH" --config=rocm //...
