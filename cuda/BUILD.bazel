@@ -1,5 +1,10 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library", "cc_test")
 load("@rules_cuda//cuda:defs.bzl", "cuda_library")
+
+# What depends on these targets takes their `includes` directories as system
+# include directories, as it did before Bazel 9 made them plain -I paths. The
+# feature does the same to their include_prefix directories, which were -I.
+package(features = ["system_include_paths"])
 
 INCLUDE_PREFIX = "jetson-utils/cuda"
 
@@ -38,14 +43,6 @@ HIP_DEFINES = select({
     "//conditions:default": [],
 })
 
-HIP_SYSTEM_COPTS = select({
-    ":use_hip": [
-        "-isystem",
-        "external/rocm_sdk_includes/include",
-    ],
-    "//conditions:default": [],
-})
-
 cc_library(
     name = "cuda_lib",
     srcs = [
@@ -78,9 +75,6 @@ cc_library(
         "//conditions:default": [],
     }) + select({
         ":use_hip": ["-DJETSON_USE_HIP"],
-        "//conditions:default": [],
-    }) + select({
-        ":use_hip": ["-isystem", "external/rocm_sdk_includes/include"],
         "//conditions:default": [],
     }),
     include_prefix = INCLUDE_PREFIX,
@@ -127,7 +121,7 @@ cc_library(
         ],
         # in all other modes, no extra flags
         "//conditions:default": [],
-    }) + HIP_SYSTEM_COPTS,
+    }),
     defines = HIP_DEFINES,
     include_prefix = INCLUDE_PREFIX,
     visibility = ["//visibility:public"],
@@ -183,7 +177,7 @@ cc_library(
         ":use_hip": ["-DJETSON_USE_HIP"],
         "//conditions:default": [],
     }) + select({
-        ":use_hip": ["-DJUT_INCLUDE_HIP_HEADERS", "-isystem", "external/rocm_sdk_includes/include"],
+        ":use_hip": ["-DJUT_INCLUDE_HIP_HEADERS"],
         "//conditions:default": [],
     }),
     include_prefix = INCLUDE_PREFIX,
@@ -445,8 +439,6 @@ cc_library(
         ":use_hip": [
             "-DJETSON_USE_HIP",
             "-DJUT_INCLUDE_HIP_HEADERS",
-            "-isystem",
-            "external/rocm_sdk_includes/include",
         ],
         "//conditions:default": [],
     }),
@@ -709,8 +701,6 @@ cc_test(
         ":use_hip": [
             "-DJETSON_USE_HIP",
             "-DJUT_INCLUDE_HIP_HEADERS",
-            "-isystem",
-            "external/rocm_sdk_includes/include",
         ],
         "//conditions:default": [],
     }),
@@ -728,7 +718,6 @@ cc_test(
     name = "cuda_image_behaviour_test",
     srcs = ["cuda_image_behaviour_test.cc"],
     tags = ["manual", "gpu"],
-    copts = HIP_SYSTEM_COPTS,
     deps = [":cuda_lib_headers", "//base:base", "//image:image_format"] + select({
         ":use_hip": [":hip_cuda_lib", ":hip_runtime"],
         "//conditions:default": [":cuda_cuda_lib"],

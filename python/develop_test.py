@@ -15,7 +15,7 @@ def find_workspace_root():
     # Fallback: walk parents to locate WORKSPACE file
     d = os.path.realpath(os.getcwd())
     for _ in range(10):
-        if os.path.exists(os.path.join(d, "WORKSPACE")) or os.path.exists(os.path.join(d, "WORKSPACE.bazel")):
+        if any(os.path.exists(os.path.join(d, name)) for name in ("MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel")):
             return d
         nd = os.path.dirname(d)
         if nd == d:
@@ -23,7 +23,7 @@ def find_workspace_root():
         d = nd
     # As last resort, attempt RUNFILES workspace
     runfiles = os.environ.get("RUNFILES_DIR") or ""
-    ws = os.environ.get("TEST_WORKSPACE") or "jetson-utils"
+    ws = os.environ.get("TEST_WORKSPACE") or "_main"
     cand = os.path.join(runfiles, ws)
     if os.path.isdir(cand):
         return os.path.realpath(cand)
@@ -52,7 +52,7 @@ def ensure_extension_built(root):
     so_glob = os.path.join(root, "bazel-bin", "python", "bindings", "jetson_utils_python.*.so")
     if not any(True for _ in __import__('glob').glob(so_glob)):
         # Try building the extension via bazel
-        if os.path.exists(os.path.join(root, "WORKSPACE")) or os.path.exists(os.path.join(root, "WORKSPACE.bazel")):
+        if any(os.path.exists(os.path.join(root, name)) for name in ("MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel")):
             try:
                 subprocess.check_call(["bazel", "build", "//python/bindings:jetson_utils_python_ext", "//core:jetson_utils", "//python/extdeps:jetson_cuda"], cwd=root)
             except Exception as e:
