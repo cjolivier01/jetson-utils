@@ -69,7 +69,7 @@ The CUDA code has a HIP compatibility layer so it can compile for AMD GPUs under
 - `cuda/cuda_runtime_compat.h` maps selected CUDA runtime APIs/types to HIP when building with `-DJETSON_USE_HIP`.
 - `cuda/cuda_gl_interop_shim.h` maps CUDA-OpenGL interop calls to HIP-GL.
 - `bazel/dependencies.bzl` now auto-detects default ROCm installs under `/opt/rocm` and `/opt/rocm-*`.
-- `WORKSPACE` now discovers `libpython` from the active Python runtime, so full Bazel builds are not hard-blocked on `CONDA_PREFIX`.
+- `MODULE.bazel` discovers `libpython` and the Python headers from the active Python runtime, so full Bazel builds are not hard-blocked on `CONDA_PREFIX`.
 
 CUDA remains the default backend. To enable the HIP/ROCm backend, use one of:
 

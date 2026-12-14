@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 import argparse
 import fnmatch
+import json
 import os
 import shutil
 import site
+import subprocess
 import sys
 import sysconfig
 from pathlib import Path
@@ -42,7 +44,7 @@ def resolve_workspace(runfiles: Optional[Path]) -> Path:
     if workspace_env:
         return Path(workspace_env)
 
-    workspace_name = os.environ.get("BAZEL_WORKSPACE", "jetson-utils")
+    workspace_name = os.environ.get("BAZEL_WORKSPACE", "_main")
     if runfiles:
         candidate = runfiles / workspace_name
         if candidate.exists():
@@ -51,16 +53,75 @@ def resolve_workspace(runfiles: Optional[Path]) -> Path:
     return Path.cwd()
 
 
+# What the caller's interpreter starts its answer with.
+ANSWER = "jetson-utils site-packages: "
+
+
+def caller_site_packages(prefix: Optional[str]) -> Optional[Path]:
+    """The site-packages of the interpreter the caller's PATH finds.
+
+    Bazel runs this script in a virtual environment of its own, under the
+    target's runfiles. That environment's site-packages is of no use to anyone,
+    and its install scheme is not the caller's: under a prefix, Ubuntu's Python
+    installs into local/lib/pythonX.Y/dist-packages, a virtual environment into
+    lib/pythonX.Y/site-packages. The interpreter to ask is the one `python3`
+    names for the caller: the one Bazel 6 ran this script with.
+    """
+    if sys.prefix == sys.base_prefix or ".runfiles" not in sys.prefix:
+        return None
+    variables = "vars={'base': %r, 'platbase': %r}" % (prefix, prefix) if prefix else ""
+    # The answer is what follows the marker on its line: an interpreter can
+    # print before it gets to the query (a .pth file run at startup does), with
+    # or without a newline, and a path can hold a newline or end in a space.
+    query = (
+        "import json, sysconfig; p = sysconfig.get_paths(%s); "
+        "print(%r + json.dumps(p.get('platlib') or p['purelib']))"
+    ) % (variables, ANSWER)
+    # Asked as the caller would ask: a launcher can name the runfiles
+    # interpreter in PYTHONEXECUTABLE, and an interpreter given that answers
+    # for the runfiles environment.
+    environment = {key: value for key, value in os.environ.items() if key != "PYTHONEXECUTABLE"}
+    for name in ("python3", "python"):
+        interpreter = shutil.which(name)
+        if not interpreter:
+            continue
+        result = subprocess.run(
+            [interpreter, "-c", query], capture_output=True, text=True, errors="replace", env=environment
+        )
+        if result.returncode != 0:
+            continue
+        for line in reversed(result.stdout.splitlines()):
+            start = line.rfind(ANSWER)
+            if start < 0:
+                continue
+            try:
+                answer = Path(json.loads(line[start + len(ANSWER) :]))
+            except ValueError:
+                continue
+            # This environment's own directory is never the caller's.
+            if answer != Path(sys.prefix) and Path(sys.prefix) not in answer.parents:
+                return answer
+    # Installing into the runfiles environment instead would look like success.
+    raise SystemExit(
+        "develop: no python3 or python on PATH said where its site-packages is; "
+        "put the interpreter to install for first on PATH, or pass --user"
+    )
+
+
 def site_packages_dir(prefix: Optional[str], user: bool) -> Path:
     if prefix and user:
         raise ValueError("only one of --user or --prefix may be provided")
 
+    if user:
+        return Path(site.getusersitepackages())
+
+    caller = caller_site_packages(prefix)
+    if caller:
+        return caller
+
     if prefix:
         paths = sysconfig.get_paths(vars={"base": prefix, "platbase": prefix})
         return Path(paths["platlib"])
-
-    if user:
-        return Path(site.getusersitepackages())
 
     paths = sysconfig.get_paths()
     return Path(paths.get("platlib") or paths["purelib"])

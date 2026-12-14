@@ -217,7 +217,7 @@ def _local_cuda_sdk_repo_impl(ctx):
 
     build = [
         'load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")',
-        'package(default_visibility = ["//visibility:public"])',
+        'package(default_visibility = ["//visibility:public"], features = ["system_include_paths"])',
     ]
 
     if root:
@@ -266,7 +266,7 @@ def _local_rocm_sdk_repo_impl(ctx):
 
     build = [
         'load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")',
-        'package(default_visibility = ["//visibility:public"])',
+        'package(default_visibility = ["//visibility:public"], features = ["system_include_paths"])',
     ]
 
     if root:
@@ -300,7 +300,7 @@ def _local_rocm_sdk_repo_impl(ctx):
     ctx.file("WORKSPACE", 'workspace(name = "%s")\n' % ctx.name)
     ctx.file("BUILD.bazel", "\n".join(build) + "\n")
 
-def _discover_libpython_path(ctx):
+def _discover_python(ctx):
     python_bin = ctx.os.environ.get("PYTHON_BIN_PATH")
 
     if not python_bin:
@@ -326,7 +326,12 @@ def _discover_libpython_path(ctx):
             python_bin = result.stdout.strip()
 
     if not python_bin:
-        fail("Unable to locate python3 for libpython discovery. Set PYTHON_BIN_PATH or CONDA_PREFIX.")
+        fail("Unable to locate python3. Set PYTHON_BIN_PATH or CONDA_PREFIX.")
+
+    return python_bin
+
+def _discover_libpython_path(ctx):
+    python_bin = _discover_python(ctx)
 
     probe = """
 import glob
@@ -397,7 +402,7 @@ def _local_libpython_repo_impl(ctx):
 
     build = [
         'load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")',
-        'package(default_visibility = ["//visibility:public"])',
+        'package(default_visibility = ["//visibility:public"], features = ["system_include_paths"])',
         import_rule,
         'cc_library(',
         '    name = "libpython",',
@@ -420,6 +425,34 @@ def _local_libpython_repo_impl(ctx):
     ctx.file("WORKSPACE", 'workspace(name = "%s")\n' % ctx.name)
     ctx.file("BUILD.bazel", "\n".join(build) + "\n")
 
+def _local_python_headers_repo_impl(ctx):
+    python_bin = _discover_python(ctx)
+    result = ctx.execute(
+        [python_bin, "-c", "import sysconfig; print(sysconfig.get_paths()['include'])"],
+        quiet = True,
+    )
+    include = result.stdout.strip()
+
+    if result.return_code != 0 or not include:
+        fail("Unable to locate the Python headers using %s: %s" % (python_bin, result.stderr))
+
+    if not _path_exists(ctx, include + "/Python.h"):
+        fail("%s has no Python.h; install the Python development headers of %s" % (include, python_bin))
+
+    ctx.symlink(ctx.path(include), "python_include")
+
+    build = [
+        'load("@rules_cc//cc:defs.bzl", "cc_library")',
+        'package(default_visibility = ["//visibility:public"], features = ["system_include_paths"])',
+        "cc_library(",
+        '    name = "python_headers",',
+        '    hdrs = glob(["python_include/**/*.h"]),',
+        '    includes = ["python_include"],',
+        ")",
+    ]
+
+    ctx.file("BUILD.bazel", "\n".join(build) + "\n")
+
 local_cuda_sdk_repository = repository_rule(
     implementation = _local_cuda_sdk_repo_impl,
     environ = ["CUDA_HOME", "CUDA_PATH", "CUDA_ROOT"],
@@ -432,5 +465,12 @@ local_rocm_sdk_repository = repository_rule(
 
 local_libpython_repository = repository_rule(
     implementation = _local_libpython_repo_impl,
+    environ = ["CONDA_PREFIX", "PYTHON_BIN_PATH"],
+)
+
+# The headers of the interpreter that local_libpython_repository links against,
+# as @local_config_python//:python_headers.
+local_python_headers_repository = repository_rule(
+    implementation = _local_python_headers_repo_impl,
     environ = ["CONDA_PREFIX", "PYTHON_BIN_PATH"],
 )

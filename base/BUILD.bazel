@@ -1,4 +1,8 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# What depends on these targets takes their `includes` directories as system
+# include directories, as it did before Bazel 9 made them plain -I paths.
+package(features = ["system_include_paths"])
 
 HIP_DEFINES = select({
     "//cuda:use_hip": [
@@ -18,8 +22,6 @@ cc_library(
         "//cuda:use_hip": [
             "-DJETSON_USE_HIP",
             "-DJUT_INCLUDE_HIP_HEADERS",
-            "-isystem",
-            "external/rocm_sdk_includes/include",
         ],
         "//conditions:default": [],
     }),

@@ -10,6 +10,29 @@ build --copt=-std=c++17
 # Ubuntu's GCC defaults to -fuse-ld=gold in this environment, but ld.gold may be absent.
 # Force GNU ld.bfd to keep local and CI builds consistent.
 build --linkopt=-fuse-ld=bfd
+# Where gold is installed, Bazel detects it and passes a static library as a
+# --start-lib/--end-lib group, which ld.bfd does not accept.
+build --nostart_end_lib
+# A shared library gets the SONAME its build file gives it, or none, as before
+# Bazel 9. rules_cc's toolchain now adds a name of its own after the target's
+# link options: the file's name for a cc_binary, the name of its _solib link
+# for a cc_library. The @glib stub takes the installed library's SONAME so that
+# the installed one is loaded at run time. Under the toolchain's name a program
+# loads the stub instead: camera_viewer ends with a segmentation fault.
+build --features=-set_soname
+build --host_features=-set_soname
+# Bazel no longer adds empty __init__.py files to a Python target's runfiles.
+# It added them for every directory on the way to a source (python/, core/);
+# the packages that are imported have their own. Keep this: where Bazel creates
+# such a file, it writes it into a reused test sandbox through whatever symlink
+# the previous test left at that path, and a source __init__.py in the checkout
+# ends up empty (seen in HockeyMON, and with two py_tests in an empty workspace
+# on Bazel 9.3.3).
+build --incompatible_default_to_explicit_init_py
+# Bazel 9 gives actions and tests a fixed PATH and no LD_LIBRARY_PATH. They get
+# the caller's, as before. A test's HOME is Bazel 9's all the same: a directory
+# of the test's own, where Bazel 6 left HOME unset.
+build --noincompatible_strict_action_env
 
 #build -c opt
 build:opt -c opt

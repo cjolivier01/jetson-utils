@@ -10,7 +10,7 @@
 
 ## Project Structure & Module Organization
 - C++/CUDA core lives under `base/`, `camera/`, `codec/`, `cuda/`, `display/`, `image/`, `input/`, `network/`, `threads/`, `video/`.
-- Bazel build files are per-module (`BUILD.bazel`) with a root `WORKSPACE` and helper rules in `bazel/` and `buildfiles/third_party/`.
+- Bazel build files are per-module (`BUILD.bazel`) with a root `MODULE.bazel` (Bazel 9; `.bazelversion` pins the release) and helper rules in `bazel/` and `buildfiles/third_party/`.
 - Python bindings and examples are under `python/` (`python/bindings/` for pybind sources; `python/examples/`).
 - CMake files exist for legacy/alternative builds but Bazel is the primary flow here.
 
@@ -38,6 +38,7 @@
 - Commit messages: imperative mood, concise summary (≤72 chars), followed by detail when needed.
 - Reference issues (`Fixes #123`) and note platforms affected (Jetson model, x86_64).
 - PRs: include description, build/test steps, and screenshots/logs when relevant. Call out CUDA/GStreamer or ABI changes.
+- Review rounds: when a PR here is reviewed in rounds, as HockeyMONStream's `AGENTS.md` describes, documentation-only and code-comment-only fixes, the commit message and the PR description among them, do not need another review round and can be applied directly.
 
 ## Environment & Configuration
 - CUDA toolchains auto-detected via `rules_cuda`. System deps (GStreamer, GLib, OpenCV) are wired via `buildfiles/third_party/`.

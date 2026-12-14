@@ -1,5 +1,10 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
+# What depends on these targets takes their `includes` directories as system
+# include directories, as it did before Bazel 9 made them plain -I paths. The
+# feature does the same to their include_prefix directories, which were -I.
+package(features = ["system_include_paths"])
+
 INCLUDE_PREFIX = "jetson-utils/image"
 HIP_DEFINES = select({
     "//cuda:use_hip": [
@@ -24,8 +29,6 @@ cc_library(
         "//cuda:use_hip": [
             "-DJETSON_USE_HIP",
             "-DJUT_INCLUDE_HIP_HEADERS",
-            "-isystem",
-            "external/rocm_sdk_includes/include",
         ],
         "//conditions:default": [],
     }),
@@ -58,8 +61,6 @@ cc_library(
         "//cuda:use_hip": [
             "-DJETSON_USE_HIP",
             "-DJUT_INCLUDE_HIP_HEADERS",
-            "-isystem",
-            "external/rocm_sdk_includes/include",
         ],
         "//conditions:default": [],
     }),
@@ -116,8 +117,6 @@ cc_library(
         "//cuda:use_hip": [
             "-DJETSON_USE_HIP",
             "-DJUT_INCLUDE_HIP_HEADERS",
-            "-isystem",
-            "external/rocm_sdk_includes/include",
         ],
         "//conditions:default": [],
     }),

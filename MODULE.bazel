@@ -1,0 +1,115 @@
+module(name = "jetson-utils")
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.30")
+bazel_dep(name = "rules_cuda", version = "0.4.0")
+bazel_dep(name = "rules_python", version = "2.5.2")
+
+# The installed CUDA toolkit: CUDA_PATH, else the one `ptxas` is found in, else
+# /usr/local/cuda. rules_cuda registers the toolchains of the repository it
+# calls `cuda`; the build files here know it as `local_cuda`.
+cuda = use_extension("@rules_cuda//cuda:extensions.bzl", "toolchain")
+cuda.toolkit(
+    name = "cuda",
+    toolkit_path = "",
+)
+use_repo(cuda, local_cuda = "cuda")
+
+# Python rules run the interpreter of the `python3` that is on PATH;
+# rules_python would otherwise download one of its own. A system or conda
+# `python3` is run as it is. For a virtual environment's `python3` the rules
+# take the environment's base interpreter, so a Python target cannot import
+# what only the environment has installed; Bazel 6 ran the environment's own.
+#
+# The first toolchain names that interpreter, so a test that starts another
+# Python with sys.executable gets one that imports what the test imports. The
+# second finds `python3` when the program runs, for a host where the first
+# could not be set up.
+local_runtime_repo = use_repo_rule("@rules_python//python/local_toolchains:repos.bzl", "local_runtime_repo")
+
+local_runtime_toolchains_repo = use_repo_rule("@rules_python//python/local_toolchains:repos.bzl", "local_runtime_toolchains_repo")
+
+local_runtime_repo(
+    name = "local_python3",
+    interpreter_path = "python3",
+    on_failure = "skip",
+)
+
+local_runtime_toolchains_repo(
+    name = "local_python_toolchains",
+    runtimes = ["local_python3"],
+)
+
+register_toolchains(
+    "@local_python_toolchains//:all",
+    "@rules_python//python/runtime_env_toolchains:all",
+)
+
+local_cuda_sdk_repository = use_repo_rule("//bazel:dependencies.bzl", "local_cuda_sdk_repository")
+
+local_libpython_repository = use_repo_rule("//bazel:dependencies.bzl", "local_libpython_repository")
+
+local_python_headers_repository = use_repo_rule("//bazel:dependencies.bzl", "local_python_headers_repository")
+
+local_rocm_sdk_repository = use_repo_rule("//bazel:dependencies.bzl", "local_rocm_sdk_repository")
+
+py_soabi = use_repo_rule("//bazel:py_soabi.bzl", "py_soabi")
+
+new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
+
+local_cuda_sdk_repository(name = "cuda_sdk")
+
+# The interpreter the bindings are built for is found on its own and need not
+# be the one on PATH. Its library and headers are those of PYTHON_BIN_PATH,
+# else of CONDA_PREFIX, else of /usr/bin/python3, else of
+# /usr/local/bin/python3, else of the `python3` on PATH. py_soabi takes the
+# extension suffix from CONDA_PREFIX, else `python3`.
+local_libpython_repository(name = "libpython")
+
+local_python_headers_repository(name = "local_config_python")
+
+py_soabi(name = "py_soabi")
+
+local_rocm_sdk_repository(name = "rocm_sdk_includes")
+
+new_local_repository(
+    name = "glibconfig_x86",
+    build_file = "//buildfiles:third_party/glibconfig.BUILD",
+    path = "/usr/lib/x86_64-linux-gnu/glib-2.0/include",
+)
+
+new_local_repository(
+    name = "glibconfig_aarch64",
+    build_file = "//buildfiles:third_party/glibconfig.BUILD",
+    path = "/usr/lib/aarch64-linux-gnu/glib-2.0/include",
+)
+
+new_local_repository(
+    name = "glib",
+    build_file = "//buildfiles:third_party/glib_nobuild.BUILD",
+    path = "/usr",
+)
+
+new_local_repository(
+    name = "json_glib",
+    build_file = "//buildfiles:third_party/json_glib.BUILD",
+    path = "/usr",
+)
+
+new_local_repository(
+    name = "gstreamer",
+    build_file = "//buildfiles:third_party/gstreamer_nobuild.BUILD",
+    path = "/usr",
+)
+
+new_local_repository(
+    name = "libsoup",
+    build_file = "//buildfiles:third_party/libsoup.BUILD",
+    path = "/usr",
+)
+
+new_local_repository(
+    name = "opencv_linux",
+    build_file = "//buildfiles:third_party/opencv_linux.BUILD",
+    path = "/usr/include",
+)
