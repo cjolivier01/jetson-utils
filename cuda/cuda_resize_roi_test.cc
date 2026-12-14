@@ -36,11 +36,11 @@ bool run_linear_case(int src_x, int src_y) {
   uchar3 *device_output = nullptr;
   const size_t input_bytes = input.size() * sizeof(uchar3);
   const size_t output_bytes = kOutputWidth * kOutputHeight * sizeof(uchar3);
-  if (!cuda_ok(cudaMalloc(&device_input, input_bytes), "cudaMalloc(input)") ||
-      !cuda_ok(cudaMalloc(&device_output, output_bytes),
-               "cudaMalloc(output)")) {
-    cudaFree(device_input);
-    cudaFree(device_output);
+  if (!cuda_ok(cudaAllocateReady(&device_input, input_bytes), "cudaAllocateReady(input)") ||
+      !cuda_ok(cudaAllocateReady(&device_output, output_bytes),
+               "cudaAllocateReady(output)")) {
+    cudaReleaseReady(device_input);
+    cudaReleaseReady(device_output);
     return false;
   }
 
@@ -60,8 +60,8 @@ bool run_linear_case(int src_x, int src_y) {
     ok = cuda_ok(cudaMemcpy(output.data(), device_output, output_bytes,
                             cudaMemcpyDeviceToHost),
                  "output copy");
-  cudaFree(device_input);
-  cudaFree(device_output);
+  cudaReleaseReady(device_input);
+  cudaReleaseReady(device_output);
   if (!ok)
     return false;
 
@@ -96,12 +96,12 @@ bool run_linear_rgba_case() {
   uchar4 *device_output = nullptr;
   const size_t input_bytes = input.size() * sizeof(uchar4);
   const size_t output_bytes = kOutputWidth * kOutputHeight * sizeof(uchar4);
-  if (!cuda_ok(cudaMalloc(&device_input, input_bytes),
-               "cudaMalloc(RGBA input)") ||
-      !cuda_ok(cudaMalloc(&device_output, output_bytes),
-               "cudaMalloc(RGBA output)")) {
-    cudaFree(device_input);
-    cudaFree(device_output);
+  if (!cuda_ok(cudaAllocateReady(&device_input, input_bytes),
+               "cudaAllocateReady(RGBA input)") ||
+      !cuda_ok(cudaAllocateReady(&device_output, output_bytes),
+               "cudaAllocateReady(RGBA output)")) {
+    cudaReleaseReady(device_input);
+    cudaReleaseReady(device_output);
     return false;
   }
 
@@ -121,8 +121,8 @@ bool run_linear_rgba_case() {
     ok = cuda_ok(cudaMemcpy(output.data(), device_output, output_bytes,
                             cudaMemcpyDeviceToHost),
                  "RGBA output copy");
-  cudaFree(device_input);
-  cudaFree(device_output);
+  cudaReleaseReady(device_input);
+  cudaReleaseReady(device_output);
   if (!ok)
     return false;
 
@@ -147,12 +147,12 @@ bool rejects_negative_extents() {
   uchar3 *device_output = nullptr;
   const size_t input_bytes = kInputWidth * kInputHeight * sizeof(uchar3);
   const size_t output_bytes = kOutputWidth * kOutputHeight * sizeof(uchar3);
-  if (!cuda_ok(cudaMalloc(&device_input, input_bytes),
-               "cudaMalloc(invalid input)") ||
-      !cuda_ok(cudaMalloc(&device_output, output_bytes),
-               "cudaMalloc(invalid output)")) {
-    cudaFree(device_input);
-    cudaFree(device_output);
+  if (!cuda_ok(cudaAllocateReady(&device_input, input_bytes),
+               "cudaAllocateReady(invalid input)") ||
+      !cuda_ok(cudaAllocateReady(&device_output, output_bytes),
+               "cudaAllocateReady(invalid output)")) {
+    cudaReleaseReady(device_input);
+    cudaReleaseReady(device_output);
     return false;
   }
 
@@ -167,8 +167,8 @@ bool rejects_negative_extents() {
                   resize(1, -1, 1, 1) == cudaErrorInvalidValue &&
                   resize(1, 1, -1, 1) == cudaErrorInvalidValue &&
                   resize(1, 1, 1, -1) == cudaErrorInvalidValue;
-  cudaFree(device_input);
-  cudaFree(device_output);
+  cudaReleaseReady(device_input);
+  cudaReleaseReady(device_output);
   if (!ok)
     std::cerr << "a negative ROI extent was accepted\n";
   return ok;

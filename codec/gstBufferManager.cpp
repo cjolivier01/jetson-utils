@@ -63,7 +63,13 @@ gstBufferManager::gstBufferManager( videoOptions* options )
 // destructor
 gstBufferManager::~gstBufferManager()
 {
-	
+#ifdef ENABLE_NVMM
+	CUDA_FREE(mNvmmCUDA);
+	if( mNvmmEGL != NULL )
+		NvDestroyEGLImage(NULL, mNvmmEGL);
+	if( mNvmmReleaseFD && mNvmmFD >= 0 )
+		NvReleaseFd(mNvmmFD);
+#endif
 }
 
 
@@ -208,6 +214,7 @@ bool gstBufferManager::Enqueue( GstBuffer* gstBuffer, GstCaps* gstCaps )
 		if( !gstMemory )
 		{
 			LogError(LOG_GSTREAMER "gstBufferManager -- failed to retrieve GstMemory object from GstBuffer\n");
+			NvDestroyEGLImage(NULL, eglImage);
 			return false;
 		}
 		
@@ -321,11 +328,30 @@ int gstBufferManager::Dequeue( void** output, imageFormat format, uint64_t timeo
 		
 		mNvmmMutex.Unlock();
 		
+		// Retire imported frame handles on every exit, including allocation and
+		// copy failures. Array copies must finish before their image is released.
+		struct ImportedFrame {
+			EGLImageKHR image;
+			int fd;
+			bool releaseFD;
+			cudaStream_t stream;
+			cudaGraphicsResource* resource = NULL;
+			~ImportedFrame() {
+				if( resource ) {
+					CUDA(cudaStreamSynchronize(stream));
+					CUDA(cudaGraphicsUnregisterResource(resource));
+				}
+				if( image )
+					NvDestroyEGLImage(NULL, image);
+				if( releaseFD && fd >= 0 )
+					NvReleaseFd(fd);
+			}
+		} imported{eglImage, nvmmFD, nvmmReleaseFD, stream};
 		if( !eglImage )
 			return -1;
-		
+
 		// map EGLImage into CUDA array
-		cudaGraphicsResource* eglResource = NULL;
+		cudaGraphicsResource*& eglResource = imported.resource;
 		cudaEglFrame eglFrame;
 		
 		if( CUDA_FAILED(cudaGraphicsEGLRegisterImage(&eglResource, eglImage, cudaGraphicsRegisterFlagsReadOnly)) )
@@ -360,7 +386,8 @@ int gstBufferManager::Dequeue( void** output, imageFormat format, uint64_t timeo
 			cudaChannelFormatDesc arrayDesc;
 			cudaExtent arrayExtent;
 			
-			CUDA(cudaArrayGetInfo(&arrayDesc, &arrayExtent, NULL, eglFrame.frame.pArray[n]));
+			if( CUDA_FAILED(cudaArrayGetInfo(&arrayDesc, &arrayExtent, NULL, eglFrame.frame.pArray[n])) )
+				return -1;
 			
 			const size_t bpp = arrayDesc.x + arrayDesc.y + arrayDesc.z;
 			
@@ -379,16 +406,23 @@ int gstBufferManager::Dequeue( void** output, imageFormat format, uint64_t timeo
 		{
 			CUDA_FREE(mNvmmCUDA);
 			
-			if( CUDA_FAILED(cudaMalloc(&mNvmmCUDA, sizeYUV)) )
+			if( CUDA_FAILED(cudaAllocateReady(&mNvmmCUDA, sizeYUV)) )
 				return -1;
+			mNvmmSize = sizeYUV;
 		}
 		
+		// Dequeue may switch streams between calls. Its previous conversion can
+		// still read this shared scratch; retain the retirement boundary that
+		// reallocation used to provide before overwriting it.
+		if( CUDA_FAILED(cudaDeviceSynchronize()) )
+			return -1;
+
 		// copy arrays into linear memory (so our CUDA kernels can use it)
 		size_t planeOffset = 0;
 		
 		for( uint32_t n=0; n < eglFrame.planeCount && n < maxPlanes; n++ )
 		{
-			if( CUDA_FAILED(cudaMemcpy2DFromArrayAsync(((uint8_t*)mNvmmCUDA) + planeOffset, planePitch[n], eglFrame.frame.pArray[n], 0, 0, planePitch[n], eglFrame.planeDesc[n].height, cudaMemcpyDeviceToDevice)) )
+			if( CUDA_FAILED(cudaMemcpy2DFromArrayAsync(((uint8_t*)mNvmmCUDA) + planeOffset, planePitch[n], eglFrame.frame.pArray[n], 0, 0, planePitch[n], eglFrame.planeDesc[n].height, cudaMemcpyDeviceToDevice, stream)) )
 				return -1;
 		
 			planeOffset += planeSize[n];
@@ -396,11 +430,7 @@ int gstBufferManager::Dequeue( void** output, imageFormat format, uint64_t timeo
 
 		latestYUV = mNvmmCUDA;
 		
-		CUDA(cudaGraphicsUnregisterResource(eglResource));
-		NvDestroyEGLImage(NULL, eglImage);
-		
-		if( nvmmReleaseFD )
-			NvReleaseFd(nvmmFD);
+		// imported retires the array copies and handles before conversion below.
 	}
 #endif
 

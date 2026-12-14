@@ -19,7 +19,7 @@ int failf(const char* message, size_t index, float expected, float actual) {
 template<typename T>
 void release_device(T*& ptr) {
 	if(ptr != nullptr) {
-		const cudaError_t status = cudaFree(ptr);
+		const cudaError_t status = cudaReleaseReady(ptr);
 		(void)status;
 	}
 
@@ -52,13 +52,13 @@ int main() {
 
 	int rc = 1;
 
-	if(CUDA_FAILED(cudaMalloc(&input, host_input.size() * sizeof(float))))
+	if(CUDA_FAILED(cudaAllocateReady(&input, host_input.size() * sizeof(float))))
 		goto done;
 
-	if(CUDA_FAILED(cudaMalloc(&normalized, host_normalized.size() * sizeof(float))))
+	if(CUDA_FAILED(cudaAllocateReady(&normalized, host_normalized.size() * sizeof(float))))
 		goto done;
 
-	if(CUDA_FAILED(cudaMalloc(&resized, host_resized.size() * sizeof(float))))
+	if(CUDA_FAILED(cudaAllocateReady(&resized, host_resized.size() * sizeof(float))))
 		goto done;
 
 	if(CUDA_FAILED(cudaMemcpy(input, host_input.data(), host_input.size() * sizeof(float), cudaMemcpyHostToDevice)))

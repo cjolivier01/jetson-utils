@@ -145,7 +145,7 @@ glDisplay::~glDisplay() {
 
   // free CUDA memory used for normalization
   if (mNormalizedCUDA != NULL) {
-    CUDA(cudaFree(mNormalizedCUDA));
+    CUDA(cudaReleaseReady(mNormalizedCUDA));
     mNormalizedCUDA = NULL;
   }
 
@@ -597,11 +597,11 @@ void glDisplay::RenderImage(
     if (!mNormalizedCUDA || mNormalizedWidth < width ||
         mNormalizedHeight < height) {
       if (mNormalizedCUDA != NULL) {
-        CUDA(cudaFree(mNormalizedCUDA));
+        CUDA(cudaReleaseReady(mNormalizedCUDA));
         mNormalizedCUDA = NULL;
       }
 
-      if (CUDA_FAILED(cudaMalloc(
+      if (CUDA_FAILED(cudaAllocateReady(
               &mNormalizedCUDA,
               width * height * sizeof(float) *
                   4))) // just allocate this as float4 for simplicity

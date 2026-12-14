@@ -112,7 +112,7 @@ inline cudaError_t cudaCheckError(cudaError_t retval, const char* txt, const cha
  * Check for non-NULL pointer before freeing it, and then set the pointer to NULL.
  * @ingroup cudaError
  */
-#define CUDA_FREE(x) 		if(x != NULL) { cudaFree(x); x = NULL; }
+#define CUDA_FREE(x) 		if(x != NULL) { cudaReleaseReady(x); x = NULL; }
 
 /**
  * Check for non-NULL pointer before freeing it, and then set the pointer to NULL.

@@ -68,6 +68,8 @@
     #define hipHostMallocMapped  0x02
     #endif
 
+    #define hipStreamLegacy ((hipStream_t)1)
+
     // Stream flags
     #ifndef hipMemAttachGlobal
     #define hipMemAttachGlobal 0
@@ -93,8 +95,8 @@
     hipError_t hipHostMalloc(void** ptr, size_t size, unsigned int flags);
     hipError_t hipHostFree(void* ptr);
     hipError_t hipHostGetDevicePointer(void** devPtr, void* hstPtr, unsigned int flags);
-    hipError_t hipMalloc(void** devPtr, size_t size);
-    hipError_t hipFree(void* devPtr);
+    hipError_t hipMallocAsync(void** devPtr, size_t size, hipStream_t stream);
+    hipError_t hipFreeAsync(void* devPtr, hipStream_t stream);
     hipError_t hipMemset(void* dst, int value, size_t count);
     hipError_t hipMemsetAsync(void* dst, int value, size_t count, hipStream_t stream);
     hipError_t hipMemcpy(void* dst, const void* src, size_t count, hipMemcpyKind kind);
@@ -147,6 +149,12 @@
     #endif // JUT_INCLUDE_HIP_HEADERS
 #endif
 
+// Older HIP headers omit the explicit legacy-stream spelling. The runtime ABI
+// reserves handle 1 for it, independently of per-thread default-stream mode.
+#ifndef hipStreamLegacy
+#define hipStreamLegacy ((hipStream_t)1)
+#endif
+
 // Basic type aliases
 #define cudaError_t                 hipError_t
 #define cudaSuccess                 hipSuccess
@@ -182,6 +190,11 @@
 #define cudaStreamDestroy           hipStreamDestroy
 #define cudaStreamSynchronize       hipStreamSynchronize
 #define cudaStreamWaitEvent         hipStreamWaitEvent
+#define cudaStreamLegacy            hipStreamLegacy
+#define cudaPointerAttributes hipPointerAttribute_t
+#define cudaPointerGetAttributes hipPointerGetAttributes
+#define cudaMallocAsync             hipMallocAsync
+#define cudaFreeAsync               hipFreeAsync
 
 #define cudaEventCreate             hipEventCreate
 #define cudaEventCreateWithFlags    hipEventCreateWithFlags
@@ -196,10 +209,7 @@
 #define cudaGetErrorString          hipGetErrorString
 
 #if defined(__HIP_DEVICE_COMPILE__)
-    #define cudaMalloc                  hipMalloc
-    #define cudaMallocPitch             hipMallocPitch
     #define cudaMallocArray             hipMallocArray
-    #define cudaFree                    hipFree
 
     #define cudaHostAlloc               hipHostMalloc
     #define cudaFreeHost                hipHostFree
@@ -208,22 +218,25 @@
     #define cudaHostGetDevicePointer    hipHostGetDevicePointer
 #else
     // Host-only inline wrappers to satisfy C++ pointer conversions
-    template<typename T>
-    static inline hipError_t cudaMalloc(T** devPtr, size_t size) {
-        return hipMalloc(reinterpret_cast<void**>(devPtr), size);
-    }
-    static inline hipError_t cudaFree(void* devPtr) { return hipFree(devPtr); }
+#ifndef cudaHostAlloc
     static inline hipError_t cudaHostAlloc(void** ptr, size_t size, unsigned int flags) {
         return hipHostMalloc(ptr, size, flags);
     }
+#endif
+#ifndef cudaMallocHost
     static inline hipError_t cudaMallocHost(void** ptr, size_t size) {
         return hipHostMalloc(ptr, size, hipHostMallocDefault);
     }
+#endif
+#ifndef cudaFreeHost
     static inline hipError_t cudaFreeHost(void* ptr) { return hipHostFree(ptr); }
+#endif
+#ifndef cudaHostGetDevicePointer
     template<typename T>
     static inline hipError_t cudaHostGetDevicePointer(T** devPtr, T* hstPtr, unsigned int flags) {
         return hipHostGetDevicePointer(reinterpret_cast<void**>(devPtr), reinterpret_cast<void*>(hstPtr), flags);
     }
+#endif
 #endif
 
 // Constant/flag mappings (apply to both host/device builds)
@@ -285,3 +298,58 @@ enum cudaGraphicsMapFlags {
 #include <cuda_runtime.h>
 
 #endif  // JETSON_USE_HIP || JUT_INCLUDE_HIP_HEADERS
+
+// Legacy APIs without a caller stream promise immediately usable storage and
+// complete retirement on return. Keep those boundaries explicit while using
+// the stream-ordered allocator. Stream-owned paths should call the async APIs
+// directly on their owning stream instead.
+template <typename T>
+inline cudaError_t cudaAllocateReady(T** pointer, size_t bytes) {
+  if (!pointer)
+    return cudaErrorInvalidValue;
+  *pointer = nullptr;
+  auto status = cudaMallocAsync(reinterpret_cast<void**>(pointer), bytes, cudaStreamLegacy);
+  if (status != cudaSuccess)
+    return status;
+  status = cudaStreamSynchronize(cudaStreamLegacy);
+  if (status != cudaSuccess) {
+    cudaFreeAsync(*pointer, cudaStreamLegacy);
+    cudaStreamSynchronize(cudaStreamLegacy);
+    *pointer = nullptr;
+  }
+  return status;
+}
+inline cudaError_t cudaReleaseReady(void* pointer) {
+  if (!pointer)
+    return cudaSuccess;
+#if !defined(JETSON_USE_HIP) || defined(JUT_INCLUDE_HIP_HEADERS) || defined(__HIPCC__)
+  // A streamless owner may be destroyed while another GPU is current.
+  cudaPointerAttributes attributes{};
+  auto status = cudaPointerGetAttributes(&attributes, pointer);
+  if (status != cudaSuccess)
+    return status;
+  int previous = -1;
+  status = cudaGetDevice(&previous);
+  if (status != cudaSuccess)
+    return status;
+  const int device = attributes.device;
+  if (device != previous && (status = cudaSetDevice(device)) != cudaSuccess)
+    return status;
+#else
+  // The declaration-only host shim cannot inspect pointer attributes. Its
+  // callers must keep the allocation's device current, as for other handles.
+  auto status = cudaSuccess;
+#endif
+  // No stream is supplied by this API, so consumers may be on any stream.
+  status = cudaDeviceSynchronize();
+  // A reported execution error must not skip the retirement attempt.
+  const auto released = cudaFreeAsync(pointer, cudaStreamLegacy);
+  const auto completed = released == cudaSuccess ? cudaStreamSynchronize(cudaStreamLegacy) : released;
+  if (status == cudaSuccess)
+    status = completed;
+#if !defined(JETSON_USE_HIP) || defined(JUT_INCLUDE_HIP_HEADERS) || defined(__HIPCC__)
+  if (previous != device)
+    cudaSetDevice(previous);
+#endif
+  return status;
+}

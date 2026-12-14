@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # What depends on these targets takes their `includes` directories as system
 # include directories, as it did before Bazel 9 made them plain -I paths.
@@ -33,4 +33,12 @@ cc_library(
         "//base:base_includes",
         "//cuda:cuda_mapped_memory",
     ],
+)
+
+cc_test(
+    name = "ring_buffer_test",
+    srcs = ["RingBuffer_test.cc"],
+    tags = ["manual", "requires-gpu"],
+    linkopts = ["-ldl", "-Wl,--export-dynamic"],
+    deps = [":threads", "//cuda:cuda_lib_headers", "//base:base"],
 )

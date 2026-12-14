@@ -1650,11 +1650,14 @@ cudaError_t cudaColormapInit()
 	const size_t mapSize = sizeof(float4) * 256;
 	const size_t memSize = mapSize * numMaps;
 
-	if( CUDA_FAILED(cudaMalloc((void**)&colormapPalettesGPU, memSize)) )
+	if( CUDA_FAILED(cudaAllocateReady((void**)&colormapPalettesGPU, memSize)) )
 		return cudaErrorMemoryAllocation;
 
 	if( CUDA_FAILED(cudaMallocHost((void**)&colormapPalettesCPU, memSize)) )
+	{
+		cudaColormapFree();
 		return cudaErrorMemoryAllocation;
+	}
 
 	// copy palettes to pinned memory
 	memcpy(colormapPalettesCPU, colormapPalettes, memSize/2);
@@ -1666,7 +1669,10 @@ cudaError_t cudaColormapInit()
 			
 	// copy palettes to GPU
 	if( CUDA_FAILED(cudaMemcpy(colormapPalettesGPU, colormapPalettesCPU, memSize, cudaMemcpyHostToDevice)) )
+	{
+		cudaColormapFree();
 		return cudaErrorInvalidMemcpyDirection;
+	}
 
 	return cudaSuccess;
 }
@@ -1677,7 +1683,7 @@ cudaError_t cudaColormapFree()
 {
 	if( colormapPalettesGPU != NULL )
 	{
-		CUDA(cudaFree(colormapPalettesGPU));
+		CUDA(cudaReleaseReady(colormapPalettesGPU));
 		colormapPalettesGPU = NULL;
 	}
 

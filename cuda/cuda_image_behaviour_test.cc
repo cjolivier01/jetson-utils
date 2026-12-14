@@ -27,10 +27,10 @@ using Pixels = std::vector<uchar4>;
 class DeviceImage {
 public:
 	explicit DeviceImage(const Pixels& pixels) : size_(pixels.size()) {
-		check_cuda(cudaMalloc(&data_, size_ * sizeof(uchar4)), "cudaMalloc");
+		check_cuda(cudaAllocateReady(&data_, size_ * sizeof(uchar4)), "cudaMalloc");
 		check_cuda(cudaMemcpy(data_, pixels.data(), size_ * sizeof(uchar4), cudaMemcpyHostToDevice), "upload");
 	}
-	~DeviceImage() { (void)cudaFree(data_); }
+	~DeviceImage() { (void)cudaReleaseReady(data_); }
 	DeviceImage(const DeviceImage&) = delete;
 	DeviceImage& operator=(const DeviceImage&) = delete;
 	uchar4* data() const { return data_; }
