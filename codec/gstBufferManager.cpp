@@ -411,6 +411,12 @@ int gstBufferManager::Dequeue( void** output, imageFormat format, uint64_t timeo
 			mNvmmSize = sizeYUV;
 		}
 		
+		// Dequeue may switch streams between calls. Its previous conversion can
+		// still read this shared scratch; retain the retirement boundary that
+		// reallocation used to provide before overwriting it.
+		if( CUDA_FAILED(cudaDeviceSynchronize()) )
+			return -1;
+
 		// copy arrays into linear memory (so our CUDA kernels can use it)
 		size_t planeOffset = 0;
 		
