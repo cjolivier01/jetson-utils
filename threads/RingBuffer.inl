@@ -57,6 +57,9 @@ RingBuffer::~RingBuffer()
 // Alloc
 inline bool RingBuffer::Alloc( uint32_t numBuffers, size_t size, uint32_t flags )
 {
+	if( numBuffers == 0 || size == 0 )
+		return false;
+
 	if( numBuffers == mNumBuffers && size <= mBufferSize && (flags & ZeroCopy) == (mFlags & ZeroCopy) )
 		return true;
 	
@@ -72,9 +75,15 @@ inline bool RingBuffer::Alloc( uint32_t numBuffers, size_t size, uint32_t flags 
 	{
 		const size_t bufferListSize = numBuffers * sizeof(void*);
 		mBuffers = (void**)malloc(bufferListSize);
+		if( !mBuffers )
+			return false;
 		memset(mBuffers, 0, bufferListSize);
 	}
 	
+	mNumBuffers = numBuffers;
+	mBufferSize = 0;
+	mFlags = (mFlags & ~ZeroCopy) | flags;
+
 	for( uint32_t n=0; n < numBuffers; n++ )
 	{
 		if( flags & ZeroCopy )
@@ -82,14 +91,16 @@ inline bool RingBuffer::Alloc( uint32_t numBuffers, size_t size, uint32_t flags 
 			if( !cudaAllocMapped(&mBuffers[n], size) )
 			{
 				LogError(LOG_CUDA "RingBuffer -- failed to allocate zero-copy buffer of %zu bytes\n", size);
+				Free();
 				return false;
 			}
 		}
 		else
 		{
-			if( CUDA_FAILED(cudaMalloc(&mBuffers[n], size)) )
+			if( CUDA_FAILED(cudaAllocateReady(&mBuffers[n], size)) )
 			{
 				LogError(LOG_CUDA "RingBuffer -- failed to allocate CUDA buffer of %zu bytes\n", size);
+				Free();
 				return false;
 			}
 		}
@@ -113,13 +124,16 @@ inline void RingBuffer::Free()
 	
 	for( uint32_t n=0; n < mNumBuffers; n++ )
 	{
+		if( !mBuffers[n] )
+			continue;
 		if( mFlags & ZeroCopy )
 			CUDA(cudaFreeHost(mBuffers[n]));
 		else
-			CUDA(cudaFree(mBuffers[n]));
+			CUDA(cudaReleaseReady(mBuffers[n]));
 		
 		mBuffers[n] = NULL;
 	}
+	mBufferSize = 0;
 }
 
 

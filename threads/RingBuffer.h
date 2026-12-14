@@ -24,6 +24,7 @@
 #define __MULTITHREAD_RINGBUFFER_H_
 
 #include "Mutex.h"
+#include <cstdint>
 
 
 /**

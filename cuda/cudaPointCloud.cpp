@@ -54,7 +54,7 @@ cudaPointCloud::~cudaPointCloud()
 {
 	if( mDepthResize != NULL )
 	{
-		CUDA(cudaFree(mDepthResize));
+		CUDA(cudaReleaseReady(mDepthResize));
 		mDepthResize = NULL;
 	}
 
@@ -165,11 +165,11 @@ bool cudaPointCloud::allocDepthResize( size_t size )
 
 	if( mDepthResize != NULL )
 	{
-		CUDA(cudaFree(mDepthResize));
+		CUDA(cudaReleaseReady(mDepthResize));
 		mDepthResize = NULL;
 	}
 
-	if( CUDA_FAILED(cudaMalloc(&mDepthResize, size)) )
+	if( CUDA_FAILED(cudaAllocateReady(&mDepthResize, size)) )
 		return false;
 
 	mDepthSize = size;

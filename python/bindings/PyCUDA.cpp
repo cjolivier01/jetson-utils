@@ -79,7 +79,7 @@ static void PyCudaMemory_Dealloc( PyCudaMemory* self )
 		if( self->mapped )
 			CUDA(cudaFreeHost(self->ptr));
 		else
-			CUDA(cudaFree(self->ptr));
+			CUDA(cudaReleaseReady(self->ptr));
 
 		self->ptr = NULL;
 	}
@@ -118,7 +118,7 @@ static int PyCudaMemory_Init( PyCudaMemory* self, PyObject *args, PyObject *kwds
 	}
 	else
 	{
-		PYCUDA_CHECK_NOGIL(cudaMalloc(&self->ptr, size), -1);
+		PYCUDA_CHECK_NOGIL(cudaAllocateReady(&self->ptr, size), -1);
 	}
 
 	self->size = size;
@@ -442,7 +442,7 @@ static int PyCudaImage_Init( PyCudaImage* self, PyObject *args, PyObject *kwds )
 	    }
 	    else
 	    {
-		    PYCUDA_CHECK_NOGIL(cudaMalloc(&self->base.ptr, size), -1);
+		    PYCUDA_CHECK_NOGIL(cudaAllocateReady(&self->base.ptr, size), -1);
 	    }
 	}
 
@@ -1199,7 +1199,7 @@ PyObject* PyCUDA_Malloc( PyObject* self, PyObject* args, PyObject* kwds )
 	// allocate memory
 	void* ptr = NULL;
 
-    PYCUDA_ASSERT_NOGIL(cudaMalloc(&ptr, size));
+    PYCUDA_ASSERT_NOGIL(cudaAllocateReady(&ptr, size));
 
 	return isImage ? PyCUDA_RegisterImage(ptr, width, height, format, timestamp)
                    : PyCUDA_RegisterMemory(ptr, size);
@@ -1324,7 +1324,7 @@ PyObject* PyCUDA_Memcpy( PyObject* self, PyObject* args, PyObject* kwds )
 		}
 		else
 		{
-		    PYCUDA_ASSERT_NOGIL(cudaMalloc(&dst_ptr, src_mem->size));
+		    PYCUDA_ASSERT_NOGIL(cudaAllocateReady(&dst_ptr, src_mem->size));
 		}
 
 		if( src_img != NULL )
